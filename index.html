@@ -1,0 +1,732 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dragon Ball Life Simulator</title>
+<style>
+* { box-sizing: border-box; }
+body {
+ margin: 0;
+ background: #090e1c;
+ color: white;
+ font-family: Arial, sans-serif;
+}
+header {
+ background: linear-gradient(120deg,#ff7900,#bd3100);
+ padding: 25px;
+ text-align: center;
+}
+h1 { margin: 0; }
+main {
+ max-width: 1200px;
+ margin: auto;
+ padding: 20px;
+ display: grid;
+ grid-template-columns: repeat(auto-fit,minmax(300px,1fr));
+ gap: 16px;
+}
+.panel {
+ background: #151e31;
+ border: 1px solid #354360;
+ border-radius: 15px;
+ padding: 20px;
+}
+button {
+ background: #ff8a00;
+ color: #111;
+ font-weight: bold;
+ border: none;
+ border-radius: 8px;
+ padding: 12px;
+ margin: 4px;
+ cursor: pointer;
+}
+button:hover { background: #ffb347; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+input,select {
+ padding: 10px;
+ background: #25314a;
+ color: white;
+ border: 1px solid #52607a;
+ border-radius: 6px;
+ max-width: 100%;
+}
+model-viewer {
+ width: 100%;
+ height: 380px;
+ background: radial-gradient(#34486b,#101625);
+ border-radius: 12px;
+}
+canvas { max-width: 100%; }
+.stat {
+ display: flex;
+ justify-content: space-between;
+ padding: 9px 0;
+ border-bottom: 1px solid #354360;
+}
+.bar {
+ height: 15px;
+ border-radius: 8px;
+ background: #354360;
+ overflow: hidden;
+ margin: 10px 0;
+}
+.fill {
+ height: 100%;
+ background: #45d895;
+}
+#log {
+ height: 220px;
+ overflow-y: auto;
+ font-size: 14px;
+ line-height: 1.6;
+}
+#wheelWrap {
+ position: relative;
+ text-align: center;
+}
+#pointer {
+ color: white;
+ font-size: 32px;
+ line-height: 22px;
+}
+#timing {
+ position: relative;
+ height: 30px;
+ background: #38445e;
+ border-radius: 5px;
+ overflow: hidden;
+}
+#target {
+ position: absolute;
+ left: 42%;
+ width: 16%;
+ height: 100%;
+ background: #39d88a;
+}
+#marker {
+ position: absolute;
+ width: 5px;
+ height: 100%;
+ background: white;
+}
+small { color: #b8c4da; }
+</style>
+<script type="module"
+ src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js">
+</script>
+</head>
+<body>
+
+<header>
+<h1>DRAGON BALL</h1>
+<h2>Life Simulator</h2>
+</header>
+
+<main>
+
+<section class="panel">
+<h2>Your Character</h2>
+<model-viewer id="characterModel"
+ camera-controls
+ auto-rotate
+ shadow-intensity="1"
+ camera-orbit="0deg 75deg 105%"
+ interaction-prompt="none">
+</model-viewer>
+<small id="modelStatus">
+Upload your GLB models to display your fighter.
+</small>
+<p>
+<input id="name" placeholder="Character name"
+ onchange="rename(this.value)">
+</p>
+<div id="characterInfo"></div>
+<button onclick="ageUp()">Age Up +1 Year</button>
+</section>
+
+<section class="panel">
+<h2>Race Wheel</h2>
+<div id="wheelWrap">
+<div id="pointer">▼</div>
+<canvas id="wheel" width="340" height="340"></canvas>
+</div>
+<button id="spinButton" onclick="spinRace()">Spin Race</button>
+<p>All standard races have equal chances.</p>
+<h3>Special Races</h3>
+<div id="shop"></div>
+</section>
+
+<section class="panel">
+<h2>Training & Skills</h2>
+<p id="trainingInfo"></p>
+<div id="skills"></div>
+<h3>Transformations</h3>
+<select id="forms"></select>
+<button onclick="transform()">Transform</button>
+</section>
+
+<section class="panel">
+<h2>Battle Arena</h2>
+<select id="difficulty">
+<option value="1">Easy Opponent</option>
+<option value="2">Experienced Fighter</option>
+<option value="3">Elite Fighter</option>
+<option value="4">Legendary Fighter</option>
+</select>
+<button onclick="startBattle()">Fight!</button>
+<div id="battleInfo"></div>
+<div id="combat" hidden>
+<p>Health</p>
+<div class="bar"><div class="fill" id="hp"></div></div>
+<p>Enemy Health</p>
+<div class="bar"><div class="fill" id="enemyHp"></div></div>
+<p>Battle Stamina</p>
+<div class="bar"><div class="fill" id="stamina"></div></div>
+<p>Attack when the marker reaches the green zone!</p>
+<div id="timing">
+<div id="target"></div>
+<div id="marker"></div>
+</div>
+<button onclick="attack('punch')">Punch</button>
+<button onclick="attack('kick')">Kick</button>
+<button onclick="attack('ki')">Ki Blast</button>
+<button onclick="attack('block')">Block</button>
+<button onclick="attack('charge')">Charge Ki</button>
+<button onclick="endBattle(false)">Retreat</button>
+</div>
+</section>
+
+<section class="panel">
+<h2>Family & Relationships</h2>
+<div id="family"></div>
+<button onclick="meetPartner()">Meet Partner</button>
+<button onclick="marry()">Get Married</button>
+<button onclick="haveChild()">Have Child</button>
+</section>
+
+<section class="panel">
+<h2>Life & Adventures</h2>
+<button onclick="work()">Earn Zeni</button>
+<button onclick="quest()">Go on Quest</button>
+<h3>Life History</h3>
+<div id="log"></div>
+<button onclick="save()">Save Game</button>
+<button onclick="resetGame()">New Game</button>
+</section>
+
+</main>
+
+<script>
+const races = [
+ "Human","Saiyan","Android","Machine",
+ "Evil Wizard","Alien","Frieza Race","Namekian",
+ "Majin","Tuffle","Demon","Yardrat",
+ "Cerealian","Heeter","Bio-Android",
+ "Core Person","Three-Eyed Human","Beastfolk"
+];
+
+const specialRaces = {
+ "Kai":10000,
+ "Eternal Shadow Dragon":20000,
+ "Destroyer":25000,
+ "Angel":25000
+};
+
+const initial = () => ({
+ name:"Fighter",
+ race:"Human",
+ age:10,
+ zeni:500,
+ training:0,
+ skillPoints:0,
+ strength:10,
+ speed:10,
+ defense:10,
+ ki:10,
+ technique:10,
+ form:"Base",
+ multiplier:1,
+ spun:false,
+ partner:null,
+ married:false,
+ children:[],
+ wins:0,
+ losses:0,
+ history:["Your adventure begins!"]
+});
+
+let p;
+try {
+ p = JSON.parse(localStorage.getItem("dbLifeSave")) || initial();
+} catch {
+ p = initial();
+}
+
+let battle = null;
+let spinning = false;
+let rotation = 0;
+let marker = 0;
+let currentModel = "";
+
+const $ = id => document.getElementById(id);
+
+function save(){
+ localStorage.setItem("dbLifeSave",JSON.stringify(p));
+}
+
+function log(message){
+ p.history.unshift("Age "+p.age+": "+message);
+ p.history = p.history.slice(0,100);
+ render();
+}
+
+function power(){
+ return Math.round(
+ (p.strength+p.speed+p.defense+p.ki+p.technique)
+ * 20 * p.multiplier
+ );
+}
+
+function rename(value){
+ p.name = value.trim() || "Fighter";
+ save();
+}
+
+function modelFile(race){
+ return race.toLowerCase().replace(/[- ]/g,"_")+".glb";
+}
+
+function updateModel(){
+ const src = "./"+modelFile(p.race);
+ if(currentModel === src) return;
+ currentModel = src;
+ $("characterModel").setAttribute("src",src);
+}
+
+$("characterModel").addEventListener("load",()=>{
+ $("modelStatus").textContent="Drag to rotate your fighter.";
+});
+
+$("characterModel").addEventListener("error",()=>{
+ $("modelStatus").textContent=
+ "Missing model: "+modelFile(p.race)+
+ ". Upload this file to your repository.";
+});
+
+function render(){
+ $("name").value=p.name;
+ $("characterInfo").innerHTML=
+ stat("Race",p.race)+
+ stat("Age",p.age)+
+ stat("Power Level",power().toLocaleString())+
+ stat("Zeni",p.zeni.toLocaleString())+
+ stat("Transformation",p.form)+
+ stat("Battle Wins",p.wins);
+
+ $("trainingInfo").textContent=
+ "Training: "+p.training+"/5 this year | Skill points: "+p.skillPoints;
+
+ $("skills").innerHTML="";
+ for(const skill of ["strength","speed","defense","ki","technique"]){
+ const row=document.createElement("div");
+ row.className="stat";
+ const title=document.createElement("span");
+ title.textContent=skill.toUpperCase()+": "+p[skill];
+ row.appendChild(title);
+ const trainButton=document.createElement("button");
+ trainButton.textContent="Train";
+ trainButton.disabled=p.training>=5 || !!battle;
+ trainButton.onclick=()=>train(skill);
+ row.appendChild(trainButton);
+ const upgradeButton=document.createElement("button");
+ upgradeButton.textContent="+";
+ upgradeButton.disabled=p.skillPoints<1 || !!battle;
+ upgradeButton.onclick=()=>upgrade(skill);
+ row.appendChild(upgradeButton);
+ $("skills").appendChild(row);
+ }
+
+ $("shop").innerHTML="";
+ for(const [race,cost] of Object.entries(specialRaces)){
+ const button=document.createElement("button");
+ button.textContent=race+" - "+cost.toLocaleString();
+ button.disabled=p.zeni<cost || !!battle || spinning;
+ button.onclick=()=>buyRace(race,cost);
+ $("shop").appendChild(button);
+ }
+
+ $("family").replaceChildren();
+ const relationship=document.createElement("p");
+ relationship.textContent=p.partner
+ ? "Partner: "+p.partner.name+" | Age: "+p.partner.age+
+ (p.married?" | Married":" | Dating")
+ : "Single";
+ $("family").appendChild(relationship);
+
+ for(const child of p.children){
+ const line=document.createElement("p");
+ line.textContent=child.name+" | "+child.race+" | Age "+child.age;
+ $("family").appendChild(line);
+ }
+
+ $("log").replaceChildren();
+ for(const entry of p.history){
+ const line=document.createElement("div");
+ line.textContent=entry;
+ $("log").appendChild(line);
+ }
+
+ $("spinButton").disabled=p.spun || spinning || !!battle;
+
+ const selected=$("forms").value;
+ $("forms").replaceChildren();
+ for(const [name,multiplier,required] of availableForms()){
+ const option=document.createElement("option");
+ option.value=name;
+ option.textContent=name+" (x"+multiplier+")"+
+ (basePower()<required?" - Locked":"");
+ option.disabled=basePower()<required;
+ $("forms").appendChild(option);
+ }
+ if([...$("forms").options].some(o=>o.value===selected)){
+ $("forms").value=selected;
+ }
+
+ updateModel();
+ save();
+}
+
+function stat(name,value){
+ return '<div class="stat"><span>'+name+
+ '</span><strong>'+value+'</strong></div>';
+}
+
+function drawWheel(angle){
+ const canvas=$("wheel");
+ const ctx=canvas.getContext("2d");
+ const center=170;
+ const slice=2*Math.PI/races.length;
+ const colors=["#fa9139","#376ec0","#a855f7","#36a481","#d95656","#d7ae32"];
+ ctx.clearRect(0,0,340,340);
+
+ for(let i=0;i<races.length;i++){
+ const start=angle+i*slice;
+ ctx.beginPath();
+ ctx.moveTo(center,center);
+ ctx.arc(center,center,166,start,start+slice);
+ ctx.closePath();
+ ctx.fillStyle=colors[i%colors.length];
+ ctx.fill();
+ ctx.strokeStyle="#111827";
+ ctx.stroke();
+
+ ctx.save();
+ ctx.translate(center,center);
+ ctx.rotate(start+slice/2);
+ ctx.fillStyle="white";
+ ctx.font="bold 10px Arial";
+ ctx.textAlign="right";
+ ctx.fillText(races[i],154,4);
+ ctx.restore();
+ }
+ ctx.beginPath();
+ ctx.arc(center,center,19,0,Math.PI*2);
+ ctx.fillStyle="#fff";
+ ctx.fill();
+}
+
+function spinRace(){
+ if(p.spun || spinning || battle)return;
+ spinning=true;
+ $("spinButton").disabled=true;
+
+ const chosen=Math.floor(Math.random()*races.length);
+ const slice=2*Math.PI/races.length;
+ const desired=-Math.PI/2-(chosen+.5)*slice;
+ const distance=((desired-rotation)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
+ const startAngle=rotation;
+ const endAngle=rotation+Math.PI*10+distance;
+ const startTime=performance.now();
+
+ function animate(now){
+ const progress=Math.min((now-startTime)/3500,1);
+ const ease=1-Math.pow(1-progress,4);
+ rotation=startAngle+(endAngle-startAngle)*ease;
+ drawWheel(rotation);
+ if(progress<1){
+ requestAnimationFrame(animate);
+ }else{
+ spinning=false;
+ p.spun=true;
+ p.race=races[chosen];
+ p.form="Base";
+ p.multiplier=1;
+ log("You became a "+p.race+"!");
+ }
+ }
+ requestAnimationFrame(animate);
+}
+
+function buyRace(race,cost){
+ if(p.zeni<cost || battle || spinning)return;
+ p.zeni-=cost;
+ p.race=race;
+ p.spun=true;
+ p.form="Base";
+ p.multiplier=1;
+ log("Unlocked "+race+"!");
+}
+
+function ageUp(){
+ if(battle || spinning)return;
+ p.age++;
+ p.training=0;
+ p.skillPoints+=3;
+ if(p.partner)p.partner.age++;
+ p.children.forEach(c=>c.age++);
+ log("Happy birthday! You gained 3 skill points.");
+}
+
+function train(skill){
+ if(p.training>=5 || battle)return;
+ p[skill]+=3+Math.floor(Math.random()*4);
+ p.training++;
+ log("You trained your "+skill+".");
+}
+
+function upgrade(skill){
+ if(p.skillPoints<1 || battle)return;
+ p.skillPoints--;
+ p[skill]+=5;
+ log("Upgraded "+skill+"!");
+}
+
+function basePower(){
+ return (p.strength+p.speed+p.defense+p.ki+p.technique)*20;
+}
+
+function availableForms(){
+ const forms=[["Base",1,0]];
+ const unique={
+ "Saiyan":[
+ ["Super Saiyan",5,3000],
+ ["Super Saiyan 2",8,6000],
+ ["Super Saiyan 3",12,10000],
+ ["Super Saiyan 4",18,15000],
+ ["Super Saiyan God",22,20000],
+ ["Super Saiyan Blue",30,30000]
+ ],
+ "Frieza Race":[
+ ["Final Form",4,2500],
+ ["Golden Form",15,12000],
+ ["Black Form",35,30000]
+ ],
+ "Namekian":[
+ ["Giant Form",3,2000],
+ ["Potential Unleashed",8,6000],
+ ["Orange Namekian",20,18000]
+ ],
+ "Majin":[
+ ["Super Majin",5,4000],
+ ["Pure Majin",12,10000]
+ ],
+ "Android":[["Overdrive",5,4000]],
+ "Machine":[["Ultimate Upgrade",8,6000]],
+ "Bio-Android":[
+ ["Perfect Form",8,6000],
+ ["Super Perfect",15,12000]
+ ],
+ "Destroyer":[["Ultra Ego",30,25000]],
+ "Angel":[["True Ultra Instinct",40,35000]],
+ "Eternal Shadow Dragon":[["Omega Form",30,25000]]
+ };
+ forms.push(...(unique[p.race]||[]));
+ forms.push(["Potential Unleashed",4,4000]);
+ forms.push(["Ultra Instinct",25,25000]);
+ return forms.filter((f,i,a)=>
+ a.findIndex(x=>x[0]===f[0])===i);
+}
+
+function transform(){
+ if(battle)return;
+ const form=availableForms().find(f=>f[0]===$("forms").value);
+ if(!form || basePower()<form[2])return;
+ p.form=form[0];
+ p.multiplier=form[1];
+ log("Transformed into "+p.form+"!");
+}
+
+function startBattle(){
+ if(battle || spinning)return;
+ const difficulty=Number($("difficulty").value);
+ const maxHP=100+p.defense*3;
+ const enemyMax=Math.round(
+ (90+p.defense*2)*(.55+difficulty*.35)
+ );
+ battle={
+ difficulty,
+ maxHP,
+ hp:maxHP,
+ enemyMax,
+ enemy:enemyMax,
+ stamina:100
+ };
+ $("combat").hidden=false;
+ $("battleInfo").textContent="Battle started!";
+ render();
+ updateBattle();
+}
+
+function updateBattle(){
+ if(!battle)return;
+ $("hp").style.width=
+ Math.max(0,battle.hp/battle.maxHP*100)+"%";
+ $("enemyHp").style.width=
+ Math.max(0,battle.enemy/battle.enemyMax*100)+"%";
+ $("stamina").style.width=battle.stamina+"%";
+}
+
+function attack(move){
+ if(!battle)return;
+
+ const costs={punch:8,kick:12,ki:25,block:0,charge:0};
+ const cost=costs[move];
+
+ if(battle.stamina<cost){
+ $("battleInfo").textContent="Not enough stamina!";
+ return;
+ }
+
+ battle.stamina-=cost;
+ const perfect=marker>=42 && marker<=58;
+ let damage=0;
+
+ if(move==="charge"){
+ battle.stamina=Math.min(100,battle.stamina+30);
+ }else if(move==="block"){
+ battle.stamina=Math.min(100,battle.stamina+12);
+ }else{
+ const attackStat=move==="ki"?p.ki:p.strength;
+ const factor=move==="ki"?1.5:move==="kick"?1.2:1;
+ damage=Math.round(
+ (12+attackStat*.55)*factor*
+ (perfect?2:0.65)*Math.sqrt(p.multiplier)
+ );
+ battle.enemy-=damage;
+ }
+
+ if(battle.enemy<=0){
+ endBattle(true);
+ return;
+ }
+
+ const enemyDamage=Math.max(2,
+ Math.round((10+p.defense*.15)*
+ battle.difficulty*(move==="block"?.18:1)));
+ battle.hp-=enemyDamage;
+
+ $("battleInfo").textContent=
+ (perfect?"Perfect timing! ":"")+
+ "Damage dealt: "+damage+
+ " | Damage taken: "+enemyDamage;
+
+ if(battle.hp<=0){
+ endBattle(false);
+ return;
+ }
+ updateBattle();
+}
+
+function endBattle(won){
+ if(!battle)return;
+ const reward=battle.difficulty*500;
+ battle=null;
+ $("combat").hidden=true;
+
+ if(won){
+ p.wins++;
+ p.zeni+=reward;
+ p.skillPoints+=2;
+ $("battleInfo").textContent="Victory!";
+ log("Won a battle and earned "+reward+" Zeni!");
+ }else{
+ p.losses++;
+ $("battleInfo").textContent="Defeat. Keep training!";
+ log("You lost a battle.");
+ }
+}
+
+function animateMarker(time){
+ marker=(Math.sin(time/400)+1)*50;
+ $("marker").style.left=marker+"%";
+ requestAnimationFrame(animateMarker);
+}
+
+function meetPartner(){
+ if(p.age<18){
+ alert("You must be 18 or older.");
+ return;
+ }
+ if(p.partner){
+ alert("You already have a partner.");
+ return;
+ }
+ const name=prompt("Name your partner:");
+ if(!name || !name.trim())return;
+ p.partner={
+ name:name.trim(),
+ age:p.age,
+ race:races[Math.floor(Math.random()*races.length)]
+ };
+ log("You met "+p.partner.name+"!");
+}
+
+function marry(){
+ if(p.age<18 || !p.partner || p.married)return;
+ p.married=true;
+ log("You got married to "+p.partner.name+"!");
+}
+
+function haveChild(){
+ if(p.age<18 || !p.married){
+ alert("You must be an adult and married.");
+ return;
+ }
+ const name=prompt("Name your child:");
+ if(!name || !name.trim())return;
+ p.children.push({
+ name:name.trim(),
+ age:0,
+ race:Math.random()<.5?p.race:p.partner.race
+ });
+ log("You welcomed "+name.trim()+" into your family!");
+}
+
+function work(){
+ if(battle)return;
+ p.zeni+=250;
+ log("Earned 250 Zeni.");
+}
+
+function quest(){
+ if(battle)return;
+ const reward=100+Math.floor(Math.random()*600);
+ p.zeni+=reward;
+ log("Completed a quest and earned "+reward+" Zeni!");
+}
+
+function resetGame(){
+ if(!confirm("Delete your character and start over?"))return;
+ localStorage.removeItem("dbLifeSave");
+ location.reload();
+}
+
+drawWheel(0);
+render();
+requestAnimationFrame(animateMarker);
+</script>
+</body>
+</html>
